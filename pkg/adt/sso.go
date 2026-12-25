@@ -59,6 +59,18 @@ type SSOOptions struct {
 // to decide whether opening a visible browser window would help.
 var ErrSSOInteractiveRequired = errors.New("interactive SSO login required")
 
+// ErrBrowserStart means the browser process exited before chromedp could attach
+// to it (damaged profile, a policy, a crash on start). Without this check the
+// cookie poll below would call chromedp.Run again, which starts a second browser
+// on the same context and panics in chromedp ("close of closed channel").
+var ErrBrowserStart = errors.New("browser exited at start")
+
+// browserStarted reports whether chromedp attached to a browser on ctx.
+func browserStarted(ctx context.Context) bool {
+	c := chromedp.FromContext(ctx)
+	return c != nil && c.Browser != nil
+}
+
 // DefaultSSOTimeoutSilent bounds a headless attempt. It is short on purpose: a
 // silent refresh either sails through the redirect chain in seconds or has
 // parked on a login form that no amount of waiting will clear.
@@ -77,6 +89,22 @@ const DefaultSSOTimeoutInteractive = 5 * time.Minute
 // client until the server expires them. The SAML assertion that produced them
 // is single-use and short-lived, and is never stored.
 func CaptureSSOCookies(ctx context.Context, opts SSOOptions) (map[string]string, error) {
+	cookies, err := captureSSOOnce(ctx, opts)
+	if !errors.Is(err, ErrBrowserStart) || opts.UserDataDir == "" || ctx.Err() != nil {
+		return cookies, err
+	}
+	// A browser that exits at start with a persistent profile most often means
+	// the profile itself is damaged (left half-written by an earlier run that was
+	// killed). Move it aside, keep it for diagnosis, and try once with a fresh one.
+	aside := opts.UserDataDir + ".broken-" + time.Now().Format("20060102-150405")
+	if mvErr := os.Rename(opts.UserDataDir, aside); mvErr != nil {
+		return nil, fmt.Errorf("%w (could not move the browser profile aside: %v)", err, mvErr)
+	}
+	fmt.Fprintf(os.Stderr, "[SSO] browser exited at start; moved its profile to %s and retrying once with a fresh profile\n", aside)
+	return captureSSOOnce(ctx, opts)
+}
+
+func captureSSOOnce(ctx context.Context, opts SSOOptions) (map[string]string, error) {
 	u, err := url.Parse(opts.TriggerURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid trigger URL: %w", err)
@@ -156,6 +184,9 @@ func CaptureSSOCookies(ctx context.Context, opts SSOOptions) (map[string]string,
 	if err := chromedp.Run(timeoutCtx, chromedp.Navigate(opts.TriggerURL)); err != nil {
 		if timeoutCtx.Err() != nil {
 			return nil, fmt.Errorf("SSO capture timed out after %s", timeout)
+		}
+		if !browserStarted(timeoutCtx) {
+			return nil, fmt.Errorf("%w: %s did not stay up: %v", ErrBrowserStart, browserName, err)
 		}
 		if opts.Verbose {
 			fmt.Fprintf(os.Stderr, "[SSO] navigation reported %v (normal during SSO)\n", err)
