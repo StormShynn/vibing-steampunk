@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.62.2] - 2026-12-25
+### Bug Fixes
+
+- **sso:** A browser that exits at start gives `ErrBrowserStart` ("browser exited at start") instead of a chromedp panic (`close of closed channel`) from a second allocation on the same context; the persistent SSO profile is moved aside (`.broken-<time>`) and the capture is retried once with a fresh profile
+
 ### Behavior Changes
 
 - **cli:** In `.vsp.json` system mode the CLI now applies `SAP_ALLOWED_PACKAGES` from the environment (when the system sets no allowlist) and `SAP_ALLOWED_OPS` / `SAP_DISALLOWED_OPS`, as the MCP server does. This only tightens safety, but an exported shell variable can now refuse `vsp deploy` or `vsp rfc call` ([#429](https://github.com/oisee/vibing-steampunk/pull/429))

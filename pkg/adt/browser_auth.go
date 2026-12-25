@@ -221,6 +221,11 @@ func BrowserLogin(ctx context.Context, sapURL string, insecure bool, timeout tim
 			strings.Contains(errMsg, "cannot run") {
 			return nil, fmt.Errorf("failed to launch browser: %w\nMake sure a Chromium-based browser is installed (Edge, Chrome, Chromium, Brave)", err)
 		}
+		// Polling below would call chromedp.Run again and start a second browser on
+		// this context, which panics in chromedp: stop here instead.
+		if !browserStarted(timeoutCtx) {
+			return nil, fmt.Errorf("%w: %s did not stay up: %v", ErrBrowserStart, browserName, err)
+		}
 		// Navigation "error" is normal during SSO (ERR_ABORTED, etc.) — browser is still open
 		fmt.Fprintf(os.Stderr, "[BROWSER-AUTH] SSO redirect in progress (this is normal)...\n")
 	}

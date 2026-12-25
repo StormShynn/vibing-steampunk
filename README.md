@@ -1192,6 +1192,13 @@ Earlier: **[Still Only 5%](articles/2026-08-25-still-five-percent.md)** · **[VS
 
 The headline changes are in the **"New in the last three releases"** callout at the top of this README; the full version history is in [CHANGELOG.md](CHANGELOG.md). Latest release: **[v2.62.1 — straight from HANA, exactly](https://github.com/oisee/vibing-steampunk/releases/tag/v2.62.1)**.
 
+### v2.62.2 — new since v2.62.1
+
+SSO login no longer crashes when the browser exits right after it starts.
+
+- **No panic:** when Edge or Chrome exits before vsp can attach to it, `vsp sso login` (and browser auth) stops with "browser exited at start" instead of starting a second browser on the same context and crashing with `panic: close of closed channel`.
+- **Damaged profile recovers:** the persistent SSO browser profile (`vsp-sso/profile-<host>`) is moved aside as `profile-<host>.broken-<time>` (kept, not deleted) and the login is tried once more with a fresh profile.
+
 ### v2.62.1 — new since v2.62.0
 
 `osd-hana-dump` takes exactly the objects it is asked for, over TLS if you want, and holds up on a whole system's customer code.
